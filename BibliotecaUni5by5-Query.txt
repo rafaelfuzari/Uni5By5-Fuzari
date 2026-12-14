@@ -1,0 +1,235 @@
+
+CREATE TABLE Autor(
+	Codigo int not null,
+	Nome varchar(50) not null,
+	Nacionalidade char(15),
+
+	CONSTRAINT pk_codigoAutor PRIMARY KEY (Codigo)
+);
+
+CREATE TABLE Livro(
+	ISBN int not null,
+	Quantidade numeric not null,
+	Editora varchar(30),
+	Titulo varchar(80) not null,
+	AnoPublicacao varchar(15),
+
+	CONSTRAINT pk_ISBN PRIMARY KEY (ISBN)
+);
+
+CREATE TABLE Autor_Livro(
+	CodigoLivro int not null,
+	NomeAutor varchar(50) not null,
+	NomeLivro varchar(50) not null,
+	CodigoAutor int not null
+
+	CONSTRAINT PK_autorLivro_CodigoLivro_CodigoAutor PRIMARY KEY (CodigoLivro, CodigoAutor),
+	CONSTRAINT FK_CodigoLivro_ISBN FOREIGN KEY (CodigoLivro) REFERENCES Livro(ISBN),
+	CONSTrAINT FK_CodigoAutor_Codigo FOREIGN KEY (CodigoAutor) REFERENCES Autor(Codigo),
+);
+
+CREATE TABLE Usuario(
+	id int identity(1,1) not null,
+	Nome varchar(50) not null,
+	telefone char(15),
+	email varchar(50) not null,
+	DataCadastro date DEFAULT CAST(GETDATE() AS DATE),
+
+	CONSTRAINT PK_ID PRIMARY KEY (id)
+
+);
+GO
+
+
+CREATE TABLE Emprestimo(
+	Codigo int not null,
+	Estatus char(10) DEFAULT 'Em dia', --Pode ser Devolvido, Atrasado e Em Dia
+	DataEmprestimo date not null,
+	DataPrevista date not null,
+	DataReal date,
+	IdUsuario int not null,
+	ISBNLivro int not null
+
+	CONSTRAINT PK_Codigo PRIMARY KEY (Codigo)
+	CONSTRAINT FK_IdUsuario FOREIGN KEY (IdUsuario) REFERENCES Usuario(id),
+	CONSTRAINT FK_ISBNLivro FOREIGN KEY (ISBNLivro) REFERENCES Livro(ISBN)
+
+);
+GO
+
+CREATE PROC RegistrarAutor
+	@Codigo int,
+	@Nome varchar(50),
+	@Nacionalidade varchar(15) = 'Não informada'
+AS
+BEGIN
+	SET NOCOUNT ON
+
+	IF @Codigo IS NULL OR @Nome IS NULL
+	BEGIN
+		PRINT('Codigo ou nome nulo, tente novamente');
+		RETURN
+	END
+
+	INSERT INTO Autor(Codigo, Nome, Nacionalidade)
+	Values(@Codigo, @Nome, @Nacionalidade);
+
+END;
+GO
+
+CREATE PROC RegistrarLivro
+	@ISBN int ,
+	@Quantidade numeric,
+	@Editora varchar(30) = 'Não informado',
+	@Titulo varchar(80),
+	@AnoPublicacao varchar(15) = 'Não informado'
+
+AS
+BEGIN
+	SET NOCOUNT ON
+
+	IF @ISBN IS NULL OR @Quantidade IS NULL OR @Titulo IS NULL
+	BEGIN
+		PRINT('ISBN, Quantidade ou Título são nulos, informe-os corretamente')
+		RETURN
+	END
+
+	INSERT INTO Livro(ISBN, Quantidade,Editora,TItulo,AnoPublicacao)
+	VALUES (@ISBN, @Quantidade,@Editora,@TItulo,@AnoPublicacao)
+END;
+GO
+
+CREATE PROC RegistrarEmprestimo
+	@Codigo int,
+	@IdUsuario int,
+	@ISBNLivro int
+AS
+BEGIN
+
+	SET NOCOUNT ON
+
+	IF @Codigo  IS NULL OR @IdUsuario IS NULL OR @ISBNLivro IS NULL
+	BEGIN
+		PRINT('Um dos dados são inválidos, tente novamente')
+		RETURN
+	END
+
+	IF NOT EXISTS(SELECT * FROM Usuario u WHERE u.id = @IdUsuario)
+	BEGIN
+		PRINT('O usuario informado não existe')
+		RETURN
+	END
+
+	IF EXISTS(SELECT * FROM Emprestimo m WHERE @IdUsuario = IdUsuario AND Estatus = 'Atrasado')
+	BEGIN
+		PRINT('O usuário já tem um livro atrasado, ele precisa devolve-lo antes de fazer um novo empréstimo')
+		RETURN
+	END
+	
+
+	IF NOT EXISTS(SELECT * FROM Livro l WHERE @ISBNLivro = l.ISBN AND l.Quantidade > 0)
+	BEGIN
+		IF NOT EXISTS(SELECT * FROM Livro l WHERE @ISBNLivro = l.ISBN)
+		BEGIN
+			PRINT('O livro com o código informado não existe')
+			RETURN
+			END
+		PRINT ('Não temos livros o suficiente em estoque')
+		RETURN
+	END
+		
+	
+
+
+	INSERT INTO Emprestimo(Codigo, DataEmprestimo, DataPrevista, IdUsuario,ISBNLivro)
+	VALUES (@Codigo,CAST(GETDATE() AS DATE),DATEADD(DAY,7,CAST(GETDATE() AS DATE)), @IdUsuario,@ISBNLivro)
+
+END;
+GO
+
+CREATE PROC RegistrarUsuario
+	@Nome varchar(50),
+	@telefone char(15) = 'Não informado',
+	@email varchar(50)
+AS
+BEGIN
+	IF  @Nome IS NULL OR @email IS NULL
+	BEGIN
+	PRINT ('Um dos dados informados é inválido, tente novamente')
+	RETURN
+	END
+
+	INSERT INTO Usuario(Nome,Telefone,Email)
+	VALUES (@nome, @telefone, @email)
+END;
+GO
+
+CREATE PROC PopularAutor_Livro
+	@ISBN int,
+	@CodigoAutor int,
+	@NomeAutor varchar(50),
+	@NomeLivro varchar(50)
+AS
+BEGIN
+	IF @ISBN IS NULL OR @CodigoAutor IS NULL OR @NomeAutor IS NULL OR @NomeLivro IS NULL
+		BEGIN
+		PRINT('Um dos campos é inválido, tente novamente')
+		RETURN
+	END
+
+	INSERT INTO Autor_Livro(CodigoLivro,CodigoAutor,NomeAutor,NomeLivro)
+	VALUES (@ISBN, @CodigoAutor, @NomeAutor, @NomeLivro)
+
+END;
+GO
+
+CREATE PROC DevolverLivro
+	@CodigoEmprestimo int
+AS
+BEGIN
+	IF NOT EXISTS (SELECT * FROM Emprestimo WHERE Codigo = @CodigoEmprestimo)
+	BEGIN
+		PRINT('O empréstimo não existe, verifique o código e tente novamente')
+		RETURN
+	END
+
+	UPDATE Emprestimo
+	SET Estatus = 'Devolvido',
+		DataReal = CAST(GETDATE() AS Date)
+	WHERE Codigo = @CodigoEmprestimo
+
+END;
+
+EXEC RegistrarLivro
+	@ISBN = 26,
+	@Quantidade = 20,
+	@Titulo = 'Harry Potter',
+	@AnoPublicacao = '2001'
+GO
+
+EXEC RegistrarUsuario
+	@Nome = 'Edmilson',
+	@email = 'edmilson_durock1995@hotmail.com'
+GO
+
+EXEC RegistrarAutor
+		@Codigo = 15,
+		@Nome = 'J.K. Rowling',
+		@Nacionalidade = 'Inglesa'
+
+EXEC PopularAutor_Livro
+	@ISBN = 26,
+	@CodigoAutor = 15,
+	@NomeAutor = 'J.K.Rowling',
+	@NomeLivro = 'Harry Potter'
+
+
+EXEC RegistrarEmprestimo
+	@Codigo = 57,
+	@IdUsuario = 1,
+	@ISBNLivro = 26
+
+
+EXEC DevolverLivro
+	@CodigoEmprestimo = 57
+
