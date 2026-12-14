@@ -144,8 +144,14 @@ BEGIN
 	INSERT INTO Emprestimo(Codigo, DataEmprestimo, DataPrevista, IdUsuario,ISBNLivro)
 	VALUES (@Codigo,CAST(GETDATE() AS DATE),DATEADD(DAY,7,CAST(GETDATE() AS DATE)), @IdUsuario,@ISBNLivro)
 
+	--Tirando da quantidade o livro que vai ser pego
+	UPDATE Livro
+	SET Quantidade = Quantidade - 1
+	WHERE @ISBNLivro = ISBN
+
 END;
 GO
+
 
 CREATE PROC RegistrarUsuario
 	@Nome varchar(50),
@@ -193,10 +199,18 @@ BEGIN
 		RETURN
 	END
 
+	--Atualizado a data e o status do emprestimo
 	UPDATE Emprestimo
 	SET Estatus = 'Devolvido',
 		DataReal = CAST(GETDATE() AS Date)
 	WHERE Codigo = @CodigoEmprestimo
+
+	--Devolvendo a quantidade pro livro
+	UPDATE LIVRO
+	SET Quantidade = quantidade + 1
+	FROM Livro INNER JOIN Emprestimo
+		ON EMPRESTIMO.ISBNLivro = Livro.ISBN
+	WHERE Emprestimo.Codigo = @CodigoEmprestimo
 
 END;
 
@@ -225,11 +239,10 @@ EXEC PopularAutor_Livro
 
 
 EXEC RegistrarEmprestimo
-	@Codigo = 57,
-	@IdUsuario = 1,
+	@Codigo = 58,
+	@IdUsuario = 2,
 	@ISBNLivro = 26
 
 
 EXEC DevolverLivro
-	@CodigoEmprestimo = 57
-
+	@CodigoEmprestimo = 58
